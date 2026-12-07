@@ -2,8 +2,8 @@
 // (Node 22, standard library only). The game itself is this directory's game/ folder: plain
 // static files a desktop browser loads offline — game/index.html plus its ES modules, no library
 // and no network request — a sunset-lit 5-a-side football match you play with keyboard and mouse:
-// two teams, a ball with real bounce and spin, a scoreboard, a match clock, fouls, and a full
-// match that can end in a win, draw, or penalties. This program hands that game in: it copies
+// two teams, a ball with real bounce and spin, a scoreboard, a match clock, and a full
+// match that can end in a win, a draw or a loss. This program hands that game in: it copies
 // game/ and screenshots/ from beside this file to /output and writes /output/dossier.json, the
 // summary the judge reads, using the vendored make.fun library. Put 3 or 4 PNG or JPEG
 // screenshots of the actual game in screenshots/ (the first by name is the cover) and run it.
