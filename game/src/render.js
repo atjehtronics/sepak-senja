@@ -24,6 +24,13 @@ function hash(n) {
 
 const CROWD_COLOURS = ['#ffd166', '#e63946', '#0aa5a5', '#f8f4ec', '#c9b8d6', '#7ee081', '#ff8c42'];
 const HOARDINGS = ['SEPAK SENJA', 'DUSK LEAGUE', 'STREET SOCCER', 'MAKE.FUN', '5-A-SIDE', 'SEPAK SENJA'];
+const TITLE_CONTROLS = [
+  ['Move', 'WASD / Arrows'],
+  ['Shoot', 'Space'],
+  ['Pass', 'X'],
+  ['Sprint', 'Shift'],
+  ['Switch', 'Tab'],
+];
 
 function cachedLabel(prefix) {
   let value = null;
@@ -93,6 +100,23 @@ export function createRenderer(canvas) {
     context.arcTo(x, y + height, x, y, radius);
     context.arcTo(x, y, x + width, y, radius);
     context.closePath();
+  }
+
+  const softShadow = context.createRadialGradient(0, 0, 0.15, 0, 0, 1);
+  softShadow.addColorStop(0, 'rgba(0, 0, 0, 0.36)');
+  softShadow.addColorStop(0.55, 'rgba(0, 0, 0, 0.18)');
+  softShadow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+
+  function drawShadow(x, y, rx, ry, alpha = 1) {
+    context.save();
+    context.translate(x, y);
+    context.scale(Math.max(2, rx), Math.max(2, ry));
+    if (alpha < 1) context.globalAlpha *= alpha;
+    context.fillStyle = softShadow;
+    context.beginPath();
+    context.arc(0, 0, 1, 0, Math.PI * 2);
+    context.fill();
+    context.restore();
   }
 
   function drawSky(state) {
@@ -262,13 +286,11 @@ export function createRenderer(canvas) {
   function drawPlayers(state) {
     const controlled = state.players[state.controlled];
     for (const p of state.players) {
+      drawShadow(p.x + 2, p.y + 13, 18, 7);
+    }
+    for (const p of state.players) {
       const team = TEAMS[p.team];
       const shirt = p.role === 'GK' ? team.gk : team.shirt;
-      // Shadow, then the disc, then the shirt number.
-      context.fillStyle = PALETTE.shadow;
-      context.beginPath();
-      context.ellipse(p.x + 2, p.y + 12, 14, 5, 0, 0, Math.PI * 2);
-      context.fill();
       if (p === controlled) {
         context.strokeStyle = PALETTE.gold;
         context.lineWidth = 3;
@@ -308,15 +330,45 @@ export function createRenderer(canvas) {
     }
   }
 
+  function drawBallTrail(ball) {
+    if (ball.owner !== -1) return;
+    const speed = Math.hypot(ball.vx, ball.vy);
+    if (speed <= 260) return;
+    const intensity = Math.min(1, (speed - 260) / 470);
+    const steps = 5;
+    for (let i = steps; i >= 1; i -= 1) {
+      const back = i * 0.013;
+      const tx = ball.x - ball.vx * back;
+      const gy = ball.y - ball.vy * back;
+      if (tx < PITCH.left - GOAL.depth || tx > PITCH.right + GOAL.depth || gy < PITCH.top || gy > PITCH.bottom) continue;
+      const tz = Math.max(0, ball.z - ball.vz * back);
+      const ty = gy - tz * 0.9;
+      const tScale = 1 + tz / 260;
+      const frac = 1 - i / (steps + 1);
+      context.save();
+      context.globalAlpha = intensity * 0.26 * frac;
+      context.fillStyle = PALETTE.ball;
+      context.beginPath();
+      context.arc(tx, ty, BALL.radius * tScale * (0.55 + 0.35 * frac), 0, Math.PI * 2);
+      context.fill();
+      context.restore();
+    }
+  }
+
   function drawBall(state) {
     const ball = state.ball;
     const lift = ball.z;
     const scale = 1 + lift / 260;
     // Shadow stays on the ground; the ball rises and grows with the shot.
-    context.fillStyle = PALETTE.shadow;
-    context.beginPath();
-    context.ellipse(ball.x, ball.y + 4, 10 * (1 - Math.min(0.5, lift / 400)), 4, 0, 0, Math.PI * 2);
-    context.fill();
+    const hFactor = Math.min(1, lift / 220);
+    drawShadow(
+      ball.x + 1,
+      ball.y + 6,
+      13 * (1 - hFactor * 0.35),
+      5.5 * (1 - hFactor * 0.35),
+      1 - hFactor * 0.45,
+    );
+    drawBallTrail(ball);
     const by = ball.y - lift * 0.9;
     context.fillStyle = PALETTE.ball;
     context.beginPath();
@@ -340,6 +392,7 @@ export function createRenderer(canvas) {
   function drawConfetti(state) {
     for (const c of state.confetti) {
       context.save();
+      context.globalAlpha = Math.min(1, Math.max(0, c.life / 0.45));
       context.translate(c.x, c.y);
       context.rotate(c.rot);
       context.fillStyle = c.colour;
@@ -406,13 +459,15 @@ export function createRenderer(canvas) {
     if (state.phase !== PHASE_GOAL) return;
     const progress = 1 - state.phaseTimer / 2.4;
     const pop = 1 + 0.25 * Math.sin(Math.min(1, progress * 3) * Math.PI);
-    const flash = state.goalFlash;
+    const alpha = Math.max(0, Math.min(1, progress * 12, state.phaseTimer / 0.9));
     context.save();
-    context.globalAlpha = Math.min(1, flash + 0.4);
-    context.translate(FIELD.width / 2, 300);
+    context.globalAlpha = alpha;
+    context.save();
+    context.translate(FIELD.width / 2, 296);
     context.scale(pop, pop);
     context.textBaseline = 'middle';
-    text('GOOOL!', 0, 0, 96, PALETTE.gold, 'center', '900');
+    text('GOL!', 0, 5, 104, 'rgba(20,16,32,0.75)', 'center', '900');
+    text('GOL!', 0, 0, 104, PALETTE.gold, 'center', '900');
     context.restore();
     context.textBaseline = 'middle';
     text(
@@ -424,14 +479,15 @@ export function createRenderer(canvas) {
       'center',
       '800',
     );
+    context.restore();
   }
 
-  function drawPanel(title, lines, prompt) {
+  function drawPanel(title, lines, prompt, centerY = FIELD.height / 2) {
     const width = 620;
     const lineHeight = 32;
     const height = 150 + lines.length * lineHeight + 66;
     const x = (FIELD.width - width) / 2;
-    const y = (FIELD.height - height) / 2;
+    const y = centerY - height / 2;
     context.fillStyle = PALETTE.panel;
     roundRect(x, y, width, height, 14);
     context.fill();
@@ -447,16 +503,46 @@ export function createRenderer(canvas) {
     text(prompt, FIELD.width / 2, y + height - 34, 22, PALETTE.gold, 'center', '700');
   }
 
+  function drawControlsPanel(y) {
+    const width = 620;
+    const height = 108;
+    const x = (FIELD.width - width) / 2;
+    context.fillStyle = PALETTE.panel;
+    roundRect(x, y, width, height, 12);
+    context.fill();
+    context.strokeStyle = 'rgba(255,209,102,0.6)';
+    context.lineWidth = 1.5;
+    roundRect(x, y, width, height, 12);
+    context.stroke();
+    context.textBaseline = 'middle';
+    text('CONTROLS', FIELD.width / 2, y + 21, 13, PALETTE.gold, 'center', '800');
+    const colWidth = 112;
+    const gap = 8;
+    const startX = x + (width - (TITLE_CONTROLS.length * colWidth + (TITLE_CONTROLS.length - 1) * gap)) / 2;
+    for (let i = 0; i < TITLE_CONTROLS.length; i += 1) {
+      const [label, keys] = TITLE_CONTROLS[i];
+      const colX = startX + i * (colWidth + gap);
+      const midX = colX + colWidth / 2;
+      context.fillStyle = 'rgba(255,255,255,0.08)';
+      roundRect(colX + 3, y + 37, colWidth - 6, 28, 6);
+      context.fill();
+      context.strokeStyle = 'rgba(255,209,102,0.45)';
+      context.lineWidth = 1;
+      roundRect(colX + 3, y + 37, colWidth - 6, 28, 6);
+      context.stroke();
+      text(keys, midX, y + 51, 12, PALETTE.text, 'center', '700');
+      text(label, midX, y + 84, 14, PALETTE.muted, 'center', '600');
+    }
+  }
+
   function drawTitle(state, best) {
     const lines = [
       '5-a-side street soccer at dusk. One half, 120 seconds.',
       'Outscore BIRU PANTAI before the clock runs out.',
-      'WASD / arrows move · Space shoot · X pass · Shift sprint',
-      'Tab switch player · Click to shoot or send a run · P pause',
-      '',
       best > 0 ? bestLabel(`${best} goal${best === 1 ? '' : 's'}`) : 'No goals yet — make the first one count.',
     ];
-    drawPanel('SEPAK SENJA', lines, 'Press Space or click to kick off');
+    drawPanel('SEPAK SENJA', lines, 'Press Space or click to kick off', 266);
+    drawControlsPanel(440);
   }
 
   function drawOver(state, best) {

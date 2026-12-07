@@ -533,13 +533,12 @@ export function createWorld(random) {
       if (p.tackleCd > 0) p.tackleCd -= dt;
       if (p.kickCd > 0) p.kickCd -= dt;
     }
+    updateConfetti(dt);
 
     if (state.phase === PHASE_OVER) {
-      updateConfetti(dt);
       return 0;
     }
     if (state.phase === PHASE_GOAL) {
-      updateConfetti(dt);
       updateBall(dt);
       state.phaseTimer -= dt;
       if (state.phaseTimer <= 0) placeForKickoff(state.kickoffTeam);
@@ -649,7 +648,6 @@ export function createWorld(random) {
     tryTackles();
     separatePlayers();
     clampPlayers();
-    updateConfetti(dt);
     return events;
   }
 
